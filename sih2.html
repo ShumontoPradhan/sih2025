@@ -1,0 +1,1471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>GreenChain | Transforming Waste Management</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- LeafletJS for Interactive Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <style>
+        * { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        :root {
+            --primary: #10B981; --primary-dark: #059669; --secondary: #2563EB;
+            --dark: #1F2937; --amber: #F59E0B; --red: #EF4444;
+        }
+        .gradient-bg { background: linear-gradient(135deg, #10B981 0%, #2563EB 100%); }
+        .text-gradient { background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .glass-effect { background: rgba(255, 255, 255, 0.15); backdrop-filter: blur(12px); border: 1px solid rgba(255, 255, 255, 0.2); }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .slide-up { animation: slideUp 0.5s ease-out forwards; }
+
+        @keyframes floating { 0% { transform: translateY(0px); } 50% { transform: translateY(-8px); } 100% { transform: translateY(0px); } }
+        .floating { animation: floating 3s ease-in-out infinite; }
+
+        .otp-input { transition: all 0.2s ease; }
+        .nav-item.active::after {
+            content: ''; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%);
+            width: 24px; height: 4px; background: var(--primary); border-radius: 2px;
+            animation: fadeIn 0.3s;
+        }
+        
+        @keyframes scan-line-anim { 0% { top: 5%; } 100% { top: 95%; } }
+        .scan-animation { animation: scan-line-anim 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate; }
+
+        .btn-primary { background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%); transition: all 0.3s ease; }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(16, 185, 129, 0.3); }
+
+        .haptic:active { transform: scale(0.97); transition: transform 0.1s; }
+        
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: #f9fafb; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+
+        .sidebar { transition: width 0.3s ease; }
+        .sidebar-item-text { transition: opacity 0.3s ease, transform 0.3s ease; white-space: nowrap; overflow: hidden; }
+        .chart-bar { transform-origin: bottom; animation: grow-bar 1s ease-out forwards; }
+        @keyframes grow-bar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+        .map-marker { animation: map-bounce 2s infinite ease-in-out; }
+        @keyframes map-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        .pulse { animation: pulse-animation 2s infinite cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes pulse-animation { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: 0.5; } }
+        .leaflet-popup-content-wrapper { border-radius: 12px; }
+        .leaflet-popup-tip { border-radius: 0; }
+
+        /* Custom shutter button for camera */
+        .shutter-button {
+            position: relative;
+            width: 70px; height: 70px;
+            border-radius: 50%;
+            background-color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 4px solid rgba(0,0,0,0.2);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        }
+        .shutter-button::before {
+            content: '';
+            position: absolute;
+            width: 50px; height: 50px;
+            border-radius: 50%;
+            background-color: transparent;
+            border: 2px solid #ccc;
+        }
+    </style>
+</head>
+<body class="bg-gray-800 flex items-center justify-center min-h-screen p-4">
+
+    <div id="app-container" class="w-full max-w-sm h-[800px] max-h-[90vh] bg-white rounded-[40px] border-[10px] border-black overflow-hidden relative shadow-2xl">
+        <!-- App content will be rendered here by JavaScript -->
+    </div>
+
+    <script>
+        const App = {
+            state: {
+                currentView: 'loginView',
+                phoneNumber: '',
+                fullName: '',
+                otp: ['', '', '', '', '', ''],
+                otpTimer: 30,
+                otpInterval: null,
+                cameraStream: null,
+                mapInstance: null,
+                citizenState: { 
+                    currentView: 'citizenHome',
+                    navigationStack: ['citizenHome'],
+                },
+                warriorState: {
+                    currentView: 'warriorDashboard',
+                    navigationStack: ['warriorDashboard'],
+                    firstLogin: true,
+                    kpis: { scanned: 34, successRate: 91, issues: 3 },
+                },
+                adminState: {
+                    currentView: 'adminDashboard',
+                    navigationStack: ['adminDashboard'],
+                    sidebarCollapsed: false,
+                    stats: { waste: '42.8T', collected: 156449, treated: 91511, disposed: 41455, generated: 170339, rate: '78%', workers: 142, coins: '28.5K' },
+                    alerts: [
+                        { type: 'danger', icon: 'truck', title: "Truck #4 Off-Route", desc: "Vehicle stopped for 45 min" },
+                        { type: 'warning', icon: 'exclamation-triangle', title: "High Volume Reports: Ward C", desc: "23 illegal dumping reports" }
+                    ],
+                    incidents: [
+                        { id: 1, location: 'Near Nehru Park', status: 'Pending', type: 'Illegal Dumping', reportedBy: 'Priya S.', img: 'https://placehold.co/100x100/e2e8f0/64748b?text=Dump', assignedTo: null, history: ['Reported Sep 29, 2025'] },
+                        { id: 2, location: 'Behind City Market', status: 'Resolved', type: 'Overflowing Bin', reportedBy: 'Rajesh K.', img: 'https://placehold.co/100x100/e2e8f0/64748b?text=Bin', assignedTo: 'Ramesh K.', history: ['Reported Sep 28, 2025', 'Assigned Sep 28, 2025', 'Resolved Sep 29, 2025'] },
+                    ],
+                    penalties: [
+                        { householdId: '#JBP-1234', reason: 'Mixed Waste', reportedBy: 'Ramesh K.', date: 'Sep 29, 2025', status: 'Warning Issued' }
+                    ]
+                },
+                data: {
+                    citizen: { name: "Priya S.", greenCoins: 875, streak: 7, co2Saved: 12.5 },
+                }
+            },
+            
+            templates: {
+                loginView() {
+                    return `
+                    <div class="w-full h-full flex items-center justify-center p-4 gradient-bg">
+                        <div class="w-full">
+                            <div class="glass-effect rounded-3xl p-6 shadow-2xl fade-in">
+                                <div class="text-center mb-6">
+                                    <div class="w-20 h-20 bg-white rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg floating">
+                                        <i class="fas fa-recycle text-3xl text-gradient"></i>
+                                    </div>
+                                    <h1 class="text-3xl font-bold text-white mb-1">GreenChain</h1>
+                                    <p class="text-white/80">Transforming Waste Management</p>
+                                </div>
+                                <div class="space-y-4">
+                                    <div>
+                                        <label class="block text-white text-sm font-medium mb-2">Full Name</label>
+                                        <input type="text" id="fullNameInput" class="w-full px-3 py-3 bg-white/10 text-white placeholder-white/60 focus:outline-none transition-colors rounded-xl shadow-lg border border-white/20" placeholder="Enter Full Name">
+                                    </div>
+                                    <div>
+                                        <label class="block text-white text-sm font-medium mb-2">Mobile Number</label>
+                                        <div class="flex rounded-xl overflow-hidden shadow-lg bg-white/10 border border-white/20">
+                                            <span class="inline-flex items-center px-3 text-white">+91</span>
+                                            <input type="tel" id="mobileInput" maxlength="10" oninput="App.logic.handlePhoneInput(this.value)" class="flex-1 min-w-0 block w-full px-3 py-3 bg-transparent text-white placeholder-white/60 focus:outline-none transition-colors" placeholder="e.g. 9876543210">
+                                        </div>
+                                    </div>
+                                    <button id="getOtpBtn" onclick="App.logic.requestOTP()" disabled class="w-full bg-white text-green-600 py-3 px-4 rounded-xl font-bold text-lg shadow-lg hover:bg-gray-100 transition-all duration-300 transform hover:-translate-y-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none haptic">
+                                        Get OTP
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                },
+                otpView() {
+                    return `
+                    <div class="w-full h-full flex items-center justify-center p-4 gradient-bg">
+                        <div class="w-full">
+                            <div class="glass-effect rounded-3xl p-6 shadow-2xl slide-up">
+                                <div class="text-center mb-6">
+                                    <h1 class="text-2xl font-bold text-white mb-1">Enter OTP</h1>
+                                    <p class="text-white/80 text-sm">Code sent to +91 ${App.state.phoneNumber}</p>
+                                    <p class="text-white/60 text-xs mt-2">(For demo, enter any 6 digits to proceed)</p>
+                                </div>
+                                <div class="space-y-6">
+                                    <div class="flex justify-center space-x-2" id="otp-inputs">
+                                        ${[...Array(6)].map((_, i) => `<input type="tel" maxlength="1" onkeyup="App.logic.handleOtpInput(this, ${i})" class="otp-input w-12 h-12 text-center text-2xl font-bold bg-white/10 text-white border border-white/30 rounded-xl focus:bg-white/20 focus:outline-none focus:ring-2 focus:ring-white/50">`).join('')}
+                                    </div>
+                                    <button id="verifyOtpBtn" onclick="App.logic.verifyOTP()" disabled class="w-full bg-white text-green-600 py-3 px-4 rounded-xl font-bold text-lg shadow-lg hover:bg-gray-100 transition-all duration-300 transform hover:-translate-y-1 disabled:opacity-50 disabled:cursor-not-allowed haptic">
+                                        Verify OTP
+                                    </button>
+                                    <div class="text-center text-white/80 text-sm">
+                                        <p id="countdown">Resend OTP in <span id="timer" class="font-semibold">${App.state.otpTimer}</span>s</p>
+                                        <button id="resendOtpBtn" class="font-semibold mt-1 hidden hover:text-white/90 transition-colors" onclick="App.logic.requestOTP()">Resend OTP</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                },
+                
+                citizenView() { return `<div id="citizen-content" class="w-full h-full flex flex-col"></div>`; },
+
+                citizenContent(view) {
+                    const views = {
+                        'citizenHome': App.templates.citizenHome, 'citizenCommunity': App.templates.citizenCommunity,
+                        'citizenLens': App.templates.citizenLens, 'citizenRewards': App.templates.citizenRewards,
+                        'citizenMap': App.templates.citizenMap, 'citizenReport': App.templates.citizenReport,
+                        'citizenTraining': App.templates.citizenTraining, 'citizenScrapPickup': App.templates.citizenScrapPickup,
+                        'citizenMyReports': App.templates.citizenMyReports,
+                    };
+                    const content = (views[view] || (() => App.templates.notFoundView(view)))();
+                    
+                    if (view === 'citizenLens' || view === 'citizenMap') {
+                        setTimeout(() => App.logic.initializeDynamicContent(view), 50);
+                    } else {
+                        App.logic.stopDynamicContent();
+                    }
+                    return content;
+                },
+                
+                citizenHeader(title, showBack = false) {
+                    return `
+                    <header class="bg-white shadow-sm py-4 px-4 sticky top-0 z-10 flex justify-between items-center">
+                        <div class="flex items-center space-x-2">
+                            ${showBack ? `<button onclick="App.logic.goBack('citizen')" class="haptic p-2 -ml-2"><i class="fas fa-arrow-left text-gray-600"></i></button>` : ''}
+                            <div>
+                                <p class="text-sm text-gray-500">${showBack ? title : 'Welcome back,'}</p>
+                                <h1 class="text-xl font-bold text-gray-800">${showBack ? '' : App.state.data.citizen.name}</h1>
+                            </div>
+                        </div>
+                        <div class="coin-counter px-3 py-1.5 rounded-full flex items-center space-x-2 shadow-sm bg-amber-100 border border-amber-200">
+                            <i class="fas fa-coins text-amber-600"></i>
+                            <span class="font-bold text-amber-800" id="coin-balance">${App.state.data.citizen.greenCoins}</span>
+                        </div>
+                    </header>`;
+                },
+
+                citizenHome() {
+                    const { streak, co2Saved } = App.state.data.citizen;
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader()}
+                        <main class="p-4 space-y-4">
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-gray-800 mb-3 text-base">Live Collection Status</h3>
+                                <div class="flex items-center space-x-3 bg-green-50 p-3 rounded-lg border border-green-200">
+                                    <i class="fas fa-truck text-green-600 text-2xl"></i>
+                                    <div class="flex-1">
+                                        <p class="font-semibold text-green-800">Vehicle is on its way!</p>
+                                        <p class="text-sm text-green-600">Estimated arrival: 15 mins</p>
+                                    </div>
+                                    <button class="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-bold haptic">Track</button>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="stats-card bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                    <div class="flex items-center space-x-3"><div class="w-10 h-10 bg-orange-100 rounded-xl flex items-center justify-center"><i class="fas fa-fire text-orange-500 text-lg"></i></div>
+                                        <div><h3 class="text-sm font-semibold text-gray-700">Streak</h3><p class="text-xl font-bold text-gray-800">${streak} <span class="text-sm font-normal">days</span></p></div>
+                                    </div>
+                                </div>
+                                <div class="stats-card bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                    <div class="flex items-center space-x-3"><div class="w-10 h-10 bg-green-100 rounded-xl flex items-center justify-center"><i class="fas fa-leaf text-green-500 text-lg"></i></div>
+                                        <div><h3 class="text-sm font-semibold text-gray-700">CO₂ Saved</h3><p class="text-xl font-bold text-gray-800">${co2Saved}<span class="text-sm font-normal"> kg</span></p></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-gray-800 mb-3 text-base">Quick Actions</h3>
+                                <div class="grid grid-cols-4 gap-2">
+                                    ${App.logic.getQuickActions().map(a => `<button onclick="${a.onClick}" class="flex flex-col items-center space-y-2 p-2 rounded-xl hover:bg-gray-50 transition-colors haptic"><div class="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center shadow-sm"><i class="fas fa-${a.icon} text-gray-600 text-xl"></i></div><span class="text-xs text-center font-medium text-gray-700">${a.label}</span></button>`).join('')}
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                citizenCommunity() { 
+                    const leaderboard = [
+                        { name: 'Rajesh K.', coins: 1250, avatar: 'RK' }, { name: 'Sunita P.', coins: 1120, avatar: 'SP' },
+                        { name: 'Amit S.', coins: 980, avatar: 'AS' }, { name: App.state.data.citizen.name, coins: App.state.data.citizen.greenCoins, avatar: 'PS', isCurrentUser: true },
+                        { name: 'Vikram J.', coins: 810, avatar: 'VJ' },
+                    ].sort((a, b) => b.coins - a.coins);
+
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Community', true)}
+                        <main class="p-4 space-y-4">
+                            <h2 class="text-xl font-bold text-center text-gray-800 mb-2">Weekly Leaderboard</h2>
+                            <div class="space-y-3">
+                                ${leaderboard.map((user, index) => `
+                                <div class="leaderboard-card flex items-center p-3 rounded-2xl ${user.isCurrentUser ? 'bg-green-100 border-2 border-green-400' : 'bg-white shadow-sm border'}">
+                                    <span class="font-bold text-lg w-8 text-center ${index < 3 ? 'text-amber-500' : 'text-gray-500'}">${index + 1}</span>
+                                    <img src="https://placehold.co/100x100/e0e7ff/4338ca?text=${user.avatar}" class="w-12 h-12 rounded-full mx-3">
+                                    <div class="flex-1"><p class="font-semibold text-gray-800">${user.name}${user.isCurrentUser ? ' (You)' : ''}</p></div>
+                                    <div class="text-right"><p class="font-bold text-amber-700">${user.coins}</p><p class="text-xs text-gray-500">GreenCoins</p></div>
+                                </div>`).join('')}
+                            </div>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-gray-800 mb-3 text-base">Community Events</h3>
+                                <div class="space-y-3">
+                                    <div class="flex items-center space-x-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                                        <i class="fas fa-broom text-blue-600 text-2xl"></i>
+                                        <div class="flex-1">
+                                            <p class="font-semibold text-blue-800">City-Wide Cleaning Day</p>
+                                            <p class="text-sm text-blue-600">Oct 12, 9:00 AM onwards</p>
+                                        </div>
+                                        <button class="bg-blue-500 text-white px-3 py-1 rounded-full text-sm font-bold haptic">Join</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                citizenLens() {
+                    return `
+                    <div class="flex-1 flex flex-col bg-dark pb-24 text-white relative">
+                        ${App.templates.citizenHeader('GreenLens AI', true)}
+                        <main class="flex-1 flex flex-col justify-between relative">
+                            <p class="text-center text-white/80 p-4">Scan any waste item to identify it.</p>
+                            <div class="bg-black/50 flex-1 rounded-2xl m-4 flex items-center justify-center relative overflow-hidden">
+                                <video id="camera-feed" autoplay playsinline class="w-full h-full object-cover"></video>
+                                <div id="camera-fallback" class="text-center text-white/70 absolute inset-0 flex items-center justify-center hidden">Camera not available</div>
+                                <div class="absolute inset-0 flex items-center justify-center">
+                                    <div class="border-2 border-white/30 rounded-xl w-64 h-64"></div>
+                                </div>
+                                <div class="absolute top-0 left-0 w-full h-1 bg-primary scan-animation"></div>
+                            </div>
+                            <div class="absolute bottom-28 left-1/2 -translate-x-1/2">
+                                <button onclick="App.logic.simulateScan()" class="shutter-button haptic">
+                                    <i class="fas fa-camera text-2xl text-gray-700"></i>
+                                </button>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+                
+                citizenMap() {
+                     return `
+                    <div class="flex-1 flex flex-col bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Find Facility', true)}
+                        <main class="flex-1 flex flex-col relative">
+                            <div id="map" class="flex-1 bg-gray-300"></div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+                citizenReport() {
+                     return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Report a Dump', true)}
+                        <form onsubmit="App.logic.submitReport(event)">
+                            <main class="p-4 space-y-4">
+                                <div class="bg-white rounded-2xl p-4 shadow-md border">
+                                    <h2 class="font-bold text-lg mb-2">Illegal Dump Report</h2>
+                                    <p class="text-sm text-gray-600 mb-4">Help us keep Jabalpur clean. Please provide details about the illegal dumping site.</p>
+                                    
+                                    <div><label class="block text-sm font-medium text-gray-700 mb-1">Location / Landmark</label><input type="text" placeholder="e.g., Near Nehru Park" required class="w-full p-2 border border-gray-300 rounded-lg"></div>
+                                    <div class="mt-3"><label class="block text-sm font-medium text-gray-700 mb-1">Description</label><textarea placeholder="e.g., Old furniture, construction debris" rows="3" required class="w-full p-2 border border-gray-300 rounded-lg"></textarea></div>
+                                    
+                                    <div class="mt-3">
+                                        <label class="block text-sm font-medium text-gray-700 mb-1">Upload Photo</label>
+                                        <div class="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
+                                            <div class="space-y-1 text-center"><i class="fas fa-camera text-4xl text-gray-400"></i><p class="text-sm text-gray-600">Tap to add a photo</p></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                 <button type="submit" class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold text-lg shadow-lg haptic">Submit Report</button>
+                            </main>
+                        </form>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+                citizenRewards() {
+                    const items = [
+                        { name: 'Amazon Voucher ₹50', coins: 500, icon: 'fab fa-amazon' },
+                        { name: 'Flipkart Voucher ₹50', coins: 500, icon: 'fas fa-shopping-bag' },
+                        { name: 'Reusable Tote Bag', coins: 350, icon: 'fas fa-shopping-bag' },
+                        { name: 'Plant Sapling', coins: 200, icon: 'fas fa-seedling' },
+                        { name: 'Compost Kit', coins: 150, icon: 'fas fa-seedling' },
+                        { name: '3-Bin Set (Dry, Wet, Haz)', coins: 750, icon: 'fas fa-trash' },
+                    ];
+                     return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Rewards', true)}
+                        <main class="p-4 space-y-4">
+                            <h2 class="text-xl font-bold text-center text-gray-800 mb-2">Redeem Your GreenCoins</h2>
+                            <div class="grid grid-cols-2 gap-4">
+                                ${items.map(item => `
+                                <div class="bg-white rounded-2xl p-4 shadow-md border text-center">
+                                    <div class="w-16 h-16 bg-gray-100 rounded-2xl flex items-center justify-center mx-auto mb-3"><i class="${item.icon} text-2xl text-gray-600"></i></div>
+                                    <p class="font-semibold text-sm">${item.name}</p>
+                                    <p class="text-amber-700 font-bold my-2">${item.coins} GC</p>
+                                    <button onclick="App.logic.redeemItem(${item.coins}, '${item.name}')" class="w-full bg-green-500 text-white px-3 py-2 rounded-lg text-sm font-bold haptic">Redeem</button>
+                                </div>`).join('')}
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+                
+                citizenTraining() {
+                    const modules = [
+                        { title: "Introduction to Waste Segregation", progress: 100, status: "Completed", coins: 10, locked: false },
+                        { title: "Home Composting Basics", progress: 60, status: "In Progress", coins: 15, locked: false },
+                        { title: "Recycling Plastics & Paper", progress: 0, status: "Start", coins: 10, locked: false },
+                        { title: "Understanding E-Waste", progress: 0, status: "Locked", coins: 20, locked: true },
+                    ];
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Training Hub', true)}
+                        <main class="p-4 space-y-4">
+                            <h2 class="text-xl font-bold text-center text-gray-800 mb-2">Mandatory Waste Management Training</h2>
+                            <p class="text-sm text-gray-600 text-center mb-4">Complete modules to earn GreenCoins and become a GreenChain expert!</p>
+                            
+                            <div class="bg-white rounded-2xl p-4 shadow-md border">
+                                <h3 class="font-semibold text-lg mb-3">Your Progress</h3>
+                                <div class="w-full bg-gray-200 rounded-full h-3 mb-2">
+                                    <div class="gradient-bg h-3 rounded-full progress-bar" style="width: 50%;"></div>
+                                </div>
+                                <p class="text-sm text-gray-600">Overall progress: 50% completed</p>
+                            </div>
+
+                            <div class="space-y-3">
+                                ${modules.map(module => `
+                                <div class="bg-white rounded-2xl p-4 shadow-sm border ${module.locked ? 'opacity-60' : ''}">
+                                    <div class="flex items-center space-x-3">
+                                        <i class="fas fa-book-reader text-blue-600 text-2xl"></i>
+                                        <div class="flex-1">
+                                            <p class="font-semibold text-gray-800">${module.title}</p>
+                                            <div class="flex items-center text-sm text-gray-600 mt-1">
+                                                <span class="w-16 bg-gray-200 rounded-full h-1.5"><span class="bg-blue-500 h-1.5 rounded-full" style="width: ${module.progress}%"></span></span>
+                                                <span class="ml-2">${module.progress}%</span>
+                                            </div>
+                                        </div>
+                                        <button ${module.locked ? 'disabled' : ''} class="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-bold haptic ${module.locked ? 'opacity-50 cursor-not-allowed' : ''}">
+                                            ${module.status}
+                                        </button>
+                                    </div>
+                                    <p class="text-right text-sm text-amber-700 font-bold mt-2">+${module.coins} GreenCoins</p>
+                                </div>
+                                `).join('')}
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                citizenScrapPickup() {
+                     const scrapItems = [
+                        { type: 'Paper', unit: 'kg', pricePerUnit: 2, icon: 'newspaper' },
+                        { type: 'Plastic', unit: 'kg', pricePerUnit: 5, icon: 'flask' },
+                        { type: 'Metal', unit: 'kg', pricePerUnit: 10, icon: 'ruler-combined' },
+                        { type: 'Cardboard', unit: 'kg', pricePerUnit: 3, icon: 'box' },
+                    ];
+                     return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('Request Scrap Pickup', true)}
+                        <form onsubmit="App.logic.submitScrapPickup(event)">
+                            <main class="p-4 space-y-4">
+                                <div class="bg-white rounded-2xl p-4 shadow-md border">
+                                    <h2 class="font-bold text-lg mb-2">Schedule Dry Waste Pickup</h2>
+                                    <p class="text-sm text-gray-600 mb-4">Get paid for your recyclable dry waste. Select items and quantity below.</p>
+                                    
+                                    <div class="space-y-3 mb-4">
+                                        ${scrapItems.map((item, index) => `
+                                        <div class="flex items-center space-x-3">
+                                            <i class="fas fa-${item.icon} text-xl text-gray-600"></i>
+                                            <label class="flex-1 text-sm font-medium text-gray-700">${item.type} (${item.unit})</label>
+                                            <input type="number" data-price="${item.pricePerUnit}" data-item="${item.type}" oninput="App.logic.calculateEstimatedEarnings()" min="0" value="0" class="w-20 p-2 border border-gray-300 rounded-lg text-center">
+                                        </div>
+                                        `).join('')}
+                                    </div>
+
+                                    <div class="bg-blue-50 p-3 rounded-lg border border-blue-200 mb-4">
+                                        <div class="flex justify-between items-center">
+                                            <span class="font-semibold text-blue-800">Estimated Earnings:</span>
+                                            <span class="font-bold text-blue-600 text-lg" id="estimated-earnings">0 GC</span>
+                                        </div>
+                                    </div>
+
+                                    <div><label class="block text-sm font-medium text-gray-700 mb-1">Preferred Date</label><input type="date" id="pickupDate" required class="w-full p-2 border border-gray-300 rounded-lg"></div>
+                                    <div class="mt-3"><label class="block text-sm font-medium text-gray-700 mb-1">Preferred Time Slot</label>
+                                        <select id="pickupTime" required class="w-full p-2 border border-gray-300 rounded-lg"><option value="">Select a time</option><option value="9am-12pm">9:00 AM - 12:00 PM</option><option value="1pm-4pm">1:00 PM - 4:00 PM</option></select>
+                                    </div>
+                                    <div class="mt-3"><label class="block text-sm font-medium text-gray-700 mb-1">Pickup Address</label><textarea id="pickupAddress" placeholder="Your full address" rows="2" required class="w-full p-2 border border-gray-300 rounded-lg"></textarea></div>
+                                </div>
+                                 <button type="submit" class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold text-lg shadow-lg haptic">Schedule Pickup</button>
+                            </main>
+                        </form>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                citizenMyReports() {
+                    const { incidents } = App.state.adminState; // Reusing admin incidents for citizen's reports
+                    const myReports = incidents.filter(inc => inc.reportedBy === App.state.data.citizen.name);
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                        ${App.templates.citizenHeader('My Reports', true)}
+                        <main class="p-4 space-y-4">
+                            <h2 class="text-xl font-bold text-center text-gray-800 mb-2">My Submitted Reports</h2>
+                            <div class="space-y-3">
+                                ${myReports.length > 0 ? myReports.map(report => `
+                                <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                    <div class="flex justify-between items-start mb-2">
+                                        <div>
+                                            <p class="font-bold text-gray-800">${report.type} at ${report.location}</p>
+                                            <p class="text-sm text-gray-600">Reported on ${report.history[0]}</p>
+                                        </div>
+                                        <span class="px-2 py-1 rounded-full text-xs font-semibold ${report.status === 'Pending' ? 'bg-red-100 text-red-700' : (report.status === 'Assigned' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700')}">
+                                            ${report.status}
+                                        </span>
+                                    </div>
+                                    <img src="${report.img}" alt="Report image" class="w-full h-24 object-cover rounded-lg mb-3">
+                                    <div class="text-sm text-gray-600">Assigned: ${report.assignedTo || 'N/A'}</div>
+                                    <button class="mt-3 w-full bg-gray-200 text-gray-700 py-2 rounded-lg text-sm font-bold haptic">View Details</button>
+                                </div>`).join('') : '<p class="text-center text-gray-500">No reports submitted yet.</p>'}
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                notFoundView(view) {
+                     return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-50 pb-24">
+                         ${App.templates.citizenHeader('Not Found', true)}
+                         <main class="p-4 text-center">
+                            <h2 class="text-xl font-bold">Page Not Found</h2>
+                            <p>The view "${view}" is not yet implemented.</p>
+                         </main>
+                    </div>
+                    ${App.templates.citizenBottomNav()}`;
+                },
+
+                citizenBottomNav() {
+                    return `<nav class="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 py-2 px-4 flex justify-around shadow-[0_-5px_15px_-5px_rgba(0,0,0,0.05)]">${App.logic.getNavItems().map(item => `
+                        <button onclick="${item.onClick}" class="nav-item relative flex flex-col items-center space-y-1 w-16 py-1 ${App.state.citizenState.currentView === item.id ? 'text-green-600 active' : 'text-gray-500'} haptic">
+                            <i class="fas fa-${item.icon} text-xl"></i><span class="text-xs font-medium">${item.label}</span>
+                        </button>`).join('')}</nav>`;
+                },
+
+                // --- Warrior Views ---
+                warriorView() { return `<div id="warrior-content" class="w-full h-full flex flex-col"></div>`; },
+
+                warriorContent(view) {
+                    const views = {
+                        'warriorDashboard': App.templates.warriorDashboard,
+                        'warriorScanner': App.templates.warriorScanner,
+                        'warriorRoutes': App.templates.warriorRoutes,
+                        'warriorReports': App.templates.warriorReports,
+                        'warriorTraining': App.templates.warriorTraining,
+                    };
+                    return (views[view] || (() => App.templates.notFoundView(view)))();
+                },
+
+                warriorHeader(title, showBack = false) {
+                    return `
+                    <header class="bg-dark text-white shadow-sm py-4 px-4 sticky top-0 z-10 flex justify-between items-center">
+                        <div class="flex items-center space-x-2">
+                            ${showBack ? `<button onclick="App.logic.goBack('warrior')" class="haptic p-2 -ml-2 text-white/80"><i class="fas fa-arrow-left"></i></button>` : ''}
+                            <h1 class="text-xl font-bold">${title}</h1>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <i class="fas fa-user-circle text-2xl text-white/80"></i>
+                        </div>
+                    </header>`;
+                },
+
+                warriorDashboard() {
+                    const { scanned, successRate, issues } = App.state.warriorState.kpis;
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-100 pb-24">
+                        ${App.templates.warriorHeader('Warrior Dashboard')}
+                        <main class="p-4 space-y-4">
+                            <div class="grid grid-cols-3 gap-4 text-center">
+                                <div class="bg-white p-3 rounded-xl shadow"><p class="font-bold text-2xl text-blue-600">${scanned}</p><p class="text-xs text-gray-500">Scanned</p></div>
+                                <div class="bg-white p-3 rounded-xl shadow"><p class="font-bold text-2xl text-green-600">${successRate}%</p><p class="text-xs text-gray-500">Success</p></div>
+                                <div class="bg-white p-3 rounded-xl shadow"><p class="font-bold text-2xl text-red-600">${issues}</p><p class="text-xs text-gray-500">Issues</p></div>
+                            </div>
+                            <button onclick="App.logic.changeWarriorView('warriorScanner')" class="w-full btn-primary py-4 px-4 rounded-xl font-bold text-lg shadow-lg flex items-center justify-center gap-2 haptic">
+                                <i class="fas fa-qrcode"></i> Start Scanning
+                            </button>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-gray-800 mb-3 text-base">Today's Route</h3>
+                                <div class="bg-gray-200 h-40 rounded-lg relative overflow-hidden">
+                                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                                        <path id="route-path" d="M 10 90 C 30 50, 70 50, 90 10" stroke="#9CA3AF" stroke-width="2" fill="none" />
+                                        <circle cx="10" cy="90" r="3" fill="var(--primary)" />
+                                        <circle cx="90" cy="10" r="3" fill="var(--red)" />
+                                    </svg>
+                                    <div class="truck-icon text-white flex items-center justify-center bg-blue-500 rounded-full shadow-lg">
+                                        <i class="fas fa-truck text-xs"></i>
+                                    </div>
+                                </div>
+                                <p class="text-sm text-gray-600 mt-2">Next Stop: Household #JBP-7428</p>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.warriorBottomNav()}`;
+                },
+
+                warriorScanner() {
+                    return `
+                    <div class="flex-1 flex flex-col bg-dark pb-24 text-white">
+                        ${App.templates.warriorHeader('Scan Household QR', true)}
+                        <main class="p-4 flex-1 flex flex-col justify-between">
+                            <p class="text-center text-white/80 mb-4">Scan the household's unique QR code.</p>
+                            <div class="bg-black/50 rounded-2xl h-80 flex items-center justify-center relative overflow-hidden mb-6">
+                                <div class="absolute top-0 left-0 w-full h-1 bg-primary scan-animation"></div>
+                                <div class="border-2 border-white/30 rounded-xl w-64 h-64 mx-auto"></div>
+                                <p class="absolute bottom-4 text-white/70 text-sm">Align QR code within frame</p>
+                            </div>
+                            <button onclick="App.logic.showVerifyModal()" class="w-full btn-primary py-4 px-4 rounded-xl font-bold text-lg shadow-lg haptic">
+                                Simulate Scan
+                            </button>
+                            <div class="mt-4 text-center">
+                                <p class="text-gray-500 text-sm mb-2">Or enter manually</p>
+                                <input type="text" placeholder="Enter Household ID" class="w-full p-3 border border-gray-300 rounded-xl bg-white/10 text-white placeholder-white/60 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary">
+                                <button onclick="App.logic.showVerifyModal()" class="w-full bg-secondary text-white py-3 px-4 rounded-xl font-medium mt-2 haptic">
+                                    Verify Manually
+                                </button>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.warriorBottomNav()}`;
+                },
+
+                warriorRoutes() {
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-100 pb-24">
+                        ${App.templates.warriorHeader('Routes & Schedule', true)}
+                        <main class="p-4 space-y-4">
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">Your Upcoming Route</h3>
+                                <div class="bg-gray-200 h-64 rounded-lg relative overflow-hidden mb-3">
+                                    <div class="absolute inset-0 bg-cover" style="background-image: url('https://placehold.co/400x600/e2e8f0/64748b?text=Route+Map');"></div>
+                                    <i class="fas fa-map-marker-alt text-red-500 text-2xl absolute top-1/4 left-1/4"></i>
+                                    <i class="fas fa-map-marker-alt text-blue-500 text-2xl absolute bottom-1/3 right-1/3"></i>
+                                    <i class="fas fa-truck text-2xl text-green-600 absolute top-1/2 left-1/2"></i>
+                                </div>
+                                <p class="text-sm text-gray-600">Next collection: Ward 7, Zone B (12 households)</p>
+                                <button class="mt-4 w-full btn-primary text-white py-2 rounded-xl font-bold haptic">View Details</button>
+                            </div>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">Completed Routes</h3>
+                                <ul class="space-y-2 text-gray-700">
+                                    <li class="flex justify-between items-center border-b pb-2"><span class="font-medium">Ward 5, Oct 2</span> <span class="text-green-600">32/35 households</span></li>
+                                    <li class="flex justify-between items-center border-b pb-2"><span class="font-medium">Ward 6, Oct 1</span> <span class="text-green-600">28/30 households</span></li>
+                                </ul>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.warriorBottomNav()}`;
+                },
+
+                warriorReports() {
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-100 pb-24">
+                        ${App.templates.warriorHeader('My Reports', true)}
+                        <main class="p-4 space-y-4">
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">Daily Performance Summary</h3>
+                                <p class="text-3xl font-bold text-center text-green-600 my-4">91%</p>
+                                <p class="text-center text-gray-600 text-sm">Average segregation success rate today</p>
+                            </div>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">Issues Reported</h3>
+                                <ul class="space-y-2 text-gray-700">
+                                    <li class="flex justify-between items-center border-b pb-2"><span class="font-medium">Household #JBP-1234 (Mixed Waste)</span> <span class="text-red-500">Pending</span></li>
+                                    <li class="flex justify-between items-center border-b pb-2"><span class="font-medium">Overflowing Community Bin (Ward 8)</span> <span class="text-amber-500">Assigned</span></li>
+                                </ul>
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.warriorBottomNav()}`;
+                },
+
+                 warriorTraining() {
+                    const modules = [
+                        { title: "Safety Gear & Protocols", progress: 100, status: "Completed", locked: false },
+                        { title: "Vehicle Operation & Maintenance", progress: 80, status: "In Progress", locked: false },
+                        { title: "Using the QR Scanner", progress: 0, status: "Start", locked: false },
+                        { title: "Handling Hazardous Waste", progress: 0, status: "Locked", locked: true },
+                    ];
+                    return `
+                    <div class="flex-1 flex flex-col overflow-y-auto bg-gray-100 pb-24">
+                        ${App.templates.warriorHeader('Warrior Training', true)}
+                        <main class="p-4 space-y-4">
+                            <h2 class="text-xl font-bold text-center text-gray-800 mb-2">Phase-wise Training</h2>
+                            <p class="text-sm text-gray-600 text-center mb-4">Complete all modules to ensure safe and efficient operations.</p>
+                            
+                            <div class="space-y-3">
+                                ${modules.map(module => `
+                                <div class="bg-white rounded-2xl p-4 shadow-sm border ${module.locked ? 'opacity-60' : ''}">
+                                    <div class="flex items-center space-x-3">
+                                        <i class="fas fa-shield-alt text-blue-600 text-2xl"></i>
+                                        <div class="flex-1">
+                                            <p class="font-semibold text-gray-800">${module.title}</p>
+                                            <div class="flex items-center text-sm text-gray-600 mt-1">
+                                                <span class="w-16 bg-gray-200 rounded-full h-1.5"><span class="bg-blue-500 h-1.5 rounded-full" style="width: ${module.progress}%"></span></span>
+                                                <span class="ml-2">${module.progress}%</span>
+                                            </div>
+                                        </div>
+                                        <button ${module.locked ? 'disabled' : ''} class="bg-green-500 text-white px-3 py-1 rounded-full text-sm font-bold haptic ${module.locked ? 'opacity-50 cursor-not-allowed' : ''}">
+                                            ${module.status}
+                                        </button>
+                                    </div>
+                                </div>
+                                `).join('')}
+                            </div>
+                        </main>
+                    </div>
+                    ${App.templates.warriorBottomNav()}`;
+                },
+
+                warriorBottomNav() {
+                    const items = [
+                        {id: 'warriorDashboard', icon: 'tachometer-alt', label: 'Dashboard'},
+                        {id: 'warriorScanner', icon: 'qrcode', label: 'Scanner'},
+                        {id: 'warriorRoutes', icon: 'route', label: 'Routes'},
+                        {id: 'warriorTraining', icon: 'book-reader', label: 'Training'},
+                    ];
+                    return `<nav class="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 py-2 px-4 flex justify-around shadow-[0_-5px_15px_-5px_rgba(0,0,0,0.05)]">${items.map(item => `
+                        <button onclick="App.logic.changeWarriorView('${item.id}', event)" class="nav-item relative flex flex-col items-center space-y-1 w-16 py-1 ${App.state.warriorState.currentView === item.id ? 'text-green-600 active' : 'text-gray-500'} haptic">
+                            <i class="fas fa-${item.icon} text-xl"></i><span class="text-xs font-medium">${item.label}</span>
+                        </button>`).join('')}</nav>`;
+                },
+
+                // --- Admin Views ---
+                adminView() { return `<div id="admin-content" class="w-full h-full flex flex-col"></div>`; },
+
+                adminContent(view) {
+                    const views = {
+                        'adminDashboard': App.templates.adminDashboard,
+                        'adminMap': App.templates.adminMap,
+                        'adminAnalytics': App.templates.adminAnalytics,
+                        'adminIncidents': App.templates.adminIncidents,
+                        'adminPenalties': App.templates.adminPenalties,
+                    };
+                    const content = (views[view] || (() => App.templates.notFoundView(view)))();
+                    if (view === 'adminMap') {
+                        setTimeout(() => App.logic.initializeAdminMap(), 50);
+                    } else {
+                        App.logic.stopMap();
+                    }
+                    return content;
+                },
+
+                adminHeader(title) {
+                    return `
+                    <header class="bg-white p-4 shadow-sm sticky top-0 z-20 flex justify-between items-center">
+                        <div class="flex items-center">
+                            <h2 class="text-2xl font-bold text-gray-800">${title}</h2>
+                        </div>
+                        <div class="text-sm text-gray-500 flex items-center space-x-2">
+                            <i class="fas fa-calendar"></i>
+                            <span>Monday, Sep 29, 2025</span>
+                        </div>
+                    </header>`;
+                },
+
+                adminSidebar() {
+                    const { sidebarCollapsed, currentView } = App.state.adminState;
+                    const sidebarItems = [
+                        { id: 'adminDashboard', icon: 'tachometer-alt', label: 'Dashboard' },
+                        { id: 'adminMap', icon: 'map', label: 'Live Map' },
+                        { id: 'adminAnalytics', icon: 'chart-line', label: 'Analytics' },
+                        { id: 'adminIncidents', icon: 'exclamation-triangle', label: 'Incidents' },
+                        { id: 'adminPenalties', icon: 'gavel', label: 'Penalties' },
+                    ];
+                    return `
+                    <div class="sidebar bg-dark text-white flex flex-col ${sidebarCollapsed ? 'w-20' : 'w-64'} h-full">
+                        <div class="p-6 border-b border-gray-700 flex items-center ${sidebarCollapsed ? 'justify-center' : 'justify-between'}">
+                            <div class="flex items-center space-x-2 ${sidebarCollapsed ? 'hidden' : ''} sidebar-item-text">
+                                <div class="w-8 h-8 bg-primary rounded-lg flex items-center justify-center"><i class="fas fa-recycle text-white"></i></div>
+                                <h1 class="text-xl font-bold">GreenChain</h1>
+                            </div>
+                            <button onclick="App.logic.toggleSidebar()" class="p-2 rounded hover:bg-gray-700 haptic"><i class="fas ${sidebarCollapsed ? 'fa-arrow-right' : 'fa-arrow-left'}"></i></button>
+                        </div>
+                        <nav class="flex-1 p-4 space-y-2">
+                            ${sidebarItems.map(item => `
+                                <a href="#" onclick="App.logic.changeAdminView('${item.id}', event)" class="flex items-center p-3 rounded-lg hover:bg-gray-700 ${currentView === item.id ? 'bg-primary/20 text-primary font-medium' : 'text-gray-300'} haptic">
+                                    <i class="fas fa-${item.icon} w-5 text-center"></i>
+                                    <span class="ml-4 ${sidebarCollapsed ? 'hidden opacity-0 -translate-x-3' : 'opacity-100 translate-x-0'} sidebar-item-text">${item.label}</span>
+                                </a>`).join('')}
+                        </nav>
+                        <div class="p-4 border-t border-gray-700">
+                            <div class="flex items-center gap-3">
+                                <img src="https://placehold.co/100x100/4B5563/FFFFFF?text=A" class="w-10 h-10 rounded-full">
+                                <div class="${sidebarCollapsed ? 'hidden' : ''} sidebar-item-text">
+                                    <p class="font-semibold text-sm">Admin User</p>
+                                    <p class="text-xs text-gray-400">Jabalpur ULB</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>`;
+                },
+
+                adminDashboard() {
+                    const { stats, alerts } = App.state.adminState;
+                    // For Waste Processed vs Disposed chart
+                    const processed = stats.treated;
+                    const disposed = stats.disposed;
+                    const totalCollected = stats.collected;
+                    const processedPercent = ((processed / totalCollected) * 100).toFixed(0);
+                    const disposedPercent = ((disposed / totalCollected) * 100).toFixed(0);
+
+                    return `
+                    <div class="p-4 space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            ${[
+                                { label: 'Waste Collected', value: stats.collected + ' TPD', change: '+12%', icon: 'trash-alt', color: 'blue' },
+                                { label: 'Segregation Rate', value: stats.rate, change: '+5%', icon: 'recycle', color: 'green' },
+                                { label: 'Active Warriors', value: stats.workers, change: '92% On Duty', icon: 'users', color: 'amber' },
+                                { label: 'GreenCoins Distributed', value: stats.coins, change: '+18%', icon: 'coins', color: 'purple' }
+                            ].map(card => `
+                                <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                    <div class="flex items-start justify-between">
+                                        <div><p class="text-gray-500 text-sm">${card.label}</p><p class="text-2xl font-bold mt-1">${card.value}</p></div>
+                                        <div class="w-10 h-10 bg-${card.color}-100 text-${card.color}-600 rounded-lg flex items-center justify-center"><i class="fas fa-${card.icon}"></i></div>
+                                    </div>
+                                    <p class="text-xs text-gray-500 mt-2">${card.change}</p>
+                                </div>`).join('')}
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">Waste Treatment vs. Disposal</h3>
+                                <div class="h-48 flex items-center justify-center">
+                                    <div class="relative w-36 h-36">
+                                        <div class="absolute inset-0 rounded-full" style="background: conic-gradient(var(--primary) 0% ${processedPercent}%, var(--red) ${processedPercent}%); transform: rotate(-90deg);"></div>
+                                        <div class="absolute inset-4 bg-white rounded-full flex items-center justify-center">
+                                            <p class="text-xl font-bold text-gray-800">${processedPercent}%</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex justify-center space-x-4 text-sm mt-3">
+                                    <div class="flex items-center"><div class="w-3 h-3 bg-primary rounded-full mr-1"></div><span>Treated (${processedPercent}%)</span></div>
+                                    <div class="flex items-center"><div class="w-3 h-3 bg-red-500 rounded-full mr-1"></div><span>Landfilled (${disposedPercent}%)</span></div>
+                                </div>
+                            </div>
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <h3 class="font-semibold text-lg mb-3">High Priority Alerts</h3>
+                                <div class="space-y-3">
+                                    ${alerts.map(alert => `
+                                        <div class="flex items-start gap-3 p-3 bg-${alert.type === 'danger' ? 'red' : 'amber'}-100 rounded-lg border border-${alert.type === 'danger' ? 'red' : 'amber'}-200">
+                                            <i class="fas fa-${alert.icon} text-lg text-${alert.type === 'danger' ? 'red' : 'amber'}-600"></i>
+                                            <div><p class="font-semibold">${alert.title}</p><p class="text-sm text-gray-600">${alert.desc}</p></div>
+                                        </div>`).join('')}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                            <h3 class="font-semibold text-gray-800 mb-3 text-base">Community Engagement</h3>
+                            <button class="w-full bg-secondary text-white py-3 rounded-xl font-bold haptic">
+                                <i class="fas fa-calendar-plus mr-2"></i>Organize Community Drive
+                            </button>
+                        </div>
+                    </div>`;
+                },
+
+                adminMap() {
+                    return `
+                    <div class="p-4 space-y-4 h-full flex flex-col">
+                        <div id="admin-map" class="h-[600px] rounded-2xl relative overflow-hidden shadow-md flex-1"></div>
+                    </div>`;
+                },
+                adminAnalytics() {
+                    return `<div class="p-4 space-y-4">... Analytics ...</div>`;
+                },
+                adminIncidents() {
+                    const { incidents } = App.state.adminState;
+                    return `
+                    <div class="p-4 space-y-4">
+                        <h3 class="font-semibold text-lg">Reported Incidents (Snap-a-Dump)</h3>
+                        <div class="space-y-3">
+                            ${incidents.map(incident => `
+                            <div class="bg-white rounded-2xl p-4 shadow-md border border-gray-100">
+                                <div class="flex justify-between items-start mb-2">
+                                    <div>
+                                        <p class="font-bold text-gray-800">${incident.type} at ${incident.location}</p>
+                                        <p class="text-sm text-gray-600">Reported by ${incident.reportedBy}</p>
+                                    </div>
+                                    <span class="px-2 py-1 rounded-full text-xs font-semibold ${incident.status === 'Pending' ? 'bg-red-100 text-red-700' : (incident.status === 'Assigned' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700')}">
+                                        ${incident.status}
+                                    </span>
+                                </div>
+                                <img src="${incident.img}" alt="Incident image" class="w-full h-32 object-cover rounded-lg mb-3">
+                                <div class="flex justify-between items-center text-sm">
+                                    <p class="text-gray-600">Assigned: ${incident.assignedTo || 'N/A'}</p>
+                                    <button class="bg-blue-500 text-white px-3 py-1 rounded-lg text-xs font-bold haptic">Manage</button>
+                                </div>
+                            </div>`).join('')}
+                        </div>
+                    </div>`;
+                },
+                adminPenalties() {
+                    const { penalties } = App.state.adminState;
+                    return `
+                    <div class="p-4 space-y-4">
+                        <h3 class="font-semibold text-lg">Non-Segregation Penalties</h3>
+                         <div class="bg-white rounded-2xl shadow-md border border-gray-100">
+                             <table class="w-full text-sm text-left">
+                                 <thead class="bg-gray-50">
+                                     <tr>
+                                         <th class="p-3">Household ID</th>
+                                         <th class="p-3">Reason</th>
+                                         <th class="p-3">Reported By</th>
+                                         <th class="p-3">Date</th>
+                                         <th class="p-3">Status</th>
+                                     </tr>
+                                 </thead>
+                                 <tbody>
+                                 ${penalties.map(p => `
+                                     <tr class="border-b">
+                                         <td class="p-3 font-medium">${p.householdId}</td>
+                                         <td class="p-3">${p.reason}</td>
+                                         <td class="p-3">${p.reportedBy}</td>
+                                         <td class="p-3">${p.date}</td>
+                                         <td class="p-3"><span class="px-2 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">${p.status}</span></td>
+                                     </tr>
+                                 `).join('')}
+                                 </tbody>
+                             </table>
+                         </div>
+                    </div>`;
+                },
+
+                scanResultModal(item) {
+                    return `
+                    <div id="scan-result-modal" class="absolute inset-0 bg-black/40 flex items-end z-20 fade-in">
+                        <div class="bg-white w-full rounded-t-3xl p-4 slide-up">
+                            <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto mb-4"></div>
+                            <div class="flex items-center space-x-4 mb-4">
+                                <div class="w-16 h-16 bg-${item.color}-100 rounded-2xl flex items-center justify-center"><i class="fas fa-${item.icon} text-2xl text-${item.color}-600"></i></div>
+                                <div><h3 class="text-xl font-bold">${item.name}</h3><p class="font-semibold text-${item.color}-600">${item.category}</p></div>
+                            </div>
+                            <div class="bg-gray-50 p-3 rounded-lg mb-4"><p class="font-semibold text-sm">Disposal Instructions:</p><p>${item.instructions}</p></div>
+                            <div class="text-center bg-green-100 p-3 rounded-lg mb-4"><p class="font-bold text-green-700">Reward: +${item.coins} GreenCoins!</p></div>
+                            <button onclick="App.logic.closeScanModal(${item.coins})" class="w-full bg-dark text-white py-3 rounded-xl font-bold haptic">Got it!</button>
+                        </div>
+                    </div>`;
+                },
+                reportConfirmModal() {
+                    return `
+                    <div id="report-confirm" class="absolute inset-0 bg-black/40 flex items-center justify-center p-8 z-20 fade-in">
+                        <div class="bg-white p-6 rounded-2xl text-center slide-up">
+                            <i class="fas fa-check-circle text-5xl text-green-500 mb-4"></i>
+                            <h3 class="text-xl font-bold">Report Submitted!</h3>
+                            <p class="text-gray-600 mb-4">Our team will investigate. Thank you!</p>
+                            <button onclick="App.logic.goBack('citizen')" class="w-full bg-dark text-white py-2 rounded-lg font-bold haptic">Done</button>
+                        </div>
+                    </div>`;
+                },
+                safetyChecklistModal() {
+                    return `
+                    <div id="safetyChecklistModal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50 fade-in">
+                        <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl slide-up">
+                            <h3 class="text-xl font-bold text-gray-800 mb-4">Daily Safety Checklist</h3>
+                            <p class="text-gray-600 mb-6">Confirm safety gear and route check.</p>
+                            <div class="space-y-4">
+                                <div class="flex items-center space-x-3"><input type="checkbox" id="glovesCheck" class="w-5 h-5 text-green-500 rounded"><label for="glovesCheck" class="font-medium text-gray-700">Gloves & protective gear</label></div>
+                                <div class="flex items-center space-x-3"><input type="checkbox" id="vehicleCheck" class="w-5 h-5 text-green-500 rounded"><label for="vehicleCheck" class="font-medium text-gray-700">Vehicle inspected</label></div>
+                                <div class="flex items-center space-x-3"><input type="checkbox" id="routeCheck" class="w-5 h-5 text-green-500 rounded"><label for="routeCheck" class="font-medium text-gray-700">Route & schedule reviewed</label></div>
+                            </div>
+                            <button id="confirmSafetyBtn" onclick="App.logic.confirmSafetyChecklist()" disabled class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold mt-6 shadow-md disabled:opacity-50 disabled:cursor-not-allowed haptic">
+                                Confirm & Start Work
+                            </button>
+                        </div>
+                    </div>`;
+                },
+                verifySegregationModal() {
+                    return `
+                    <div id="verifySegregationModal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50 fade-in">
+                        <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl slide-up">
+                            <h3 class="text-xl font-bold text-gray-800 mb-4">Verify Segregation</h3>
+                            <p class="text-gray-600 mb-2">Household: <span class="font-medium">#JBP-7428</span></p>
+                            <p class="text-gray-600 mb-6">Resident: Priya S.</p>
+                            
+                            <div class="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200">
+                                <h4 class="font-medium mb-2 text-gray-700">Segregation History</h4>
+                                <div class="flex space-x-1 h-6">
+                                    <div class="flex-1 bg-green-500 rounded" title="Good"></div><div class="flex-1 bg-green-500 rounded" title="Good"></div>
+                                    <div class="flex-1 bg-amber-400 rounded" title="Average"></div><div class="flex-1 bg-green-500 rounded" title="Good"></div>
+                                    <div class="flex-1 bg-red-500 rounded" title="Poor"></div>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-2">Last 5 collections: 4 satisfactory, 1 needs improvement</p>
+                            </div>
+                            
+                            <div class="space-y-4">
+                                <p class="font-medium text-gray-800 mb-2">Is the waste properly segregated?</p>
+                                <div class="flex space-x-3">
+                                    <button id="yesSegregationBtn" onclick="App.logic.completeVerification(true)" class="flex-1 btn-primary text-white py-3 px-4 rounded-xl font-bold shadow-md haptic">Yes, Proper</button>
+                                    <button id="noSegregationBtn" onclick="App.logic.showMixedWasteReasons()" class="flex-1 bg-red-500 text-white py-3 px-4 rounded-xl font-bold shadow-md haptic">No, Mixed</button>
+                                </div>
+                                <div id="mixedWasteReasons" class="hidden mt-4">
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Reason for Mixed Waste</label>
+                                    <select class="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary">
+                                        <option>Wet/Dry Waste Mixed</option><option>Hazardous Waste Found</option><option>E-Waste in General Waste</option><option>Other</option>
+                                    </select>
+                                    <textarea class="w-full mt-2 p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary" placeholder="Additional notes (optional)" rows="2"></textarea>
+                                    <button onclick="App.logic.completeVerification(false)" class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold mt-3 haptic">Submit Report</button>
+                                </div>
+                            </div>
+                            <button onclick="App.logic.closeModal('verifySegregationModal')" class="w-full bg-gray-200 text-gray-700 py-2 px-4 rounded-xl font-medium mt-6 haptic">Cancel</button>
+                        </div>
+                    </div>`;
+                },
+            },
+            
+            logic: {
+                render() {
+                    const container = document.getElementById('app-container');
+                    const view = App.state.currentView;
+                    if (App.templates[view]) {
+                        container.innerHTML = App.templates[view]();
+                        if (view === 'citizenView') App.logic.renderCitizenView();
+                        else if (view === 'warriorView') App.logic.renderWarriorView();
+                        else if (view === 'adminView') App.logic.renderAdminView();
+                    } else { container.innerHTML = `<div class="p-8">Error: Root view "${view}" not found.</div>`; }
+                },
+
+                renderCitizenView() {
+                    const contentContainer = document.getElementById('citizen-content');
+                    if(contentContainer) contentContainer.innerHTML = App.templates.citizenContent(App.state.citizenState.currentView);
+                },
+                
+                renderWarriorView() {
+                    const contentContainer = document.getElementById('warrior-content');
+                    if(contentContainer) contentContainer.innerHTML = App.templates.warriorContent(App.state.warriorState.currentView);
+                    if (App.state.warriorState.firstLogin && App.state.warriorState.currentView === 'warriorDashboard') {
+                         App.logic.showSafetyChecklist();
+                         App.state.warriorState.firstLogin = false;
+                    }
+                },
+
+                renderAdminView() {
+                    const container = document.getElementById('app-container');
+                    const sidebarHTML = App.templates.adminSidebar();
+                    const mainContentHTML = App.templates.adminHeader(App.state.adminState.currentView.replace('admin','')) + App.templates.adminContent(App.state.adminState.currentView);
+                    
+                    container.innerHTML = `<div class="w-full h-full flex">${sidebarHTML}<div class="flex-1 flex flex-col overflow-y-auto">${mainContentHTML}</div></div>`;
+                    
+                    container.classList.remove('max-w-sm', 'h-[800px]', 'max-h-[90vh]', 'rounded-[40px]', 'border-[10px]', 'border-black');
+                    container.classList.add('max-w-7xl', 'h-[850px]', 'max-h-[95vh]', 'rounded-3xl');
+                },
+                
+                navigate(view) {
+                    App.state.currentView = view;
+                    const container = document.getElementById('app-container');
+                    if(view !== 'adminView' && !container.classList.contains('max-w-sm')) {
+                        container.classList.add('max-w-sm', 'h-[800px]', 'max-h-[90vh]', 'rounded-[40px]', 'border-[10px]', 'border-black');
+                        container.classList.remove('max-w-7xl', 'h-[850px]', 'max-h-[95vh]', 'rounded-3xl');
+                    }
+                    App.logic.render();
+                },
+
+                changeCitizenView(view) {
+                    const stack = App.state.citizenState.navigationStack;
+                    if (stack[stack.length - 1] !== view) stack.push(view);
+                    App.state.citizenState.currentView = view;
+                    App.logic.renderCitizenView();
+                },
+                changeWarriorView(view, event) {
+                    if (event) event.preventDefault();
+                    const stack = App.state.warriorState.navigationStack;
+                    if (stack[stack.length - 1] !== view) stack.push(view);
+                    App.state.warriorState.currentView = view;
+                    App.logic.renderWarriorView();
+                },
+                changeAdminView(view, event) {
+                    if (event) event.preventDefault();
+                    const stack = App.state.adminState.navigationStack;
+                    if (stack[stack.length - 1] !== view) stack.push(view);
+                    App.state.adminState.currentView = view;
+                    App.logic.renderAdminView();
+                },
+
+                goBack(role) {
+                    const stateObj = App.state[`${role}State`];
+                    const renderFunc = App.logic[`render${role.charAt(0).toUpperCase() + role.slice(1)}View`];
+                    
+                    if (stateObj && stateObj.navigationStack.length > 1) {
+                        stateObj.navigationStack.pop();
+                        stateObj.currentView = stateObj.navigationStack[stateObj.navigationStack.length - 1];
+                        renderFunc();
+                    }
+                },
+                
+                handlePhoneInput(value) {
+                    App.state.phoneNumber = value.replace(/[^0-9]/g, '');
+                    const btn = document.getElementById('getOtpBtn');
+                    const fullNameInput = document.getElementById('fullNameInput');
+                    if(btn) btn.disabled = (App.state.phoneNumber.length !== 10 || fullNameInput.value.trim() === '');
+                },
+                requestOTP() {
+                    const nameInput = document.getElementById('fullNameInput');
+                    if(nameInput && nameInput.value.trim() === '') {
+                        alert('Please enter your full name.');
+                        return;
+                    }
+                    App.state.fullName = nameInput.value.trim();
+                    if (App.state.phoneNumber.length !== 10) return;
+                    App.logic.navigate('otpView');
+                    App.logic.startOtpTimer();
+                },
+                startOtpTimer() {
+                    clearInterval(App.state.otpInterval);
+                    App.state.otpTimer = 30;
+                    
+                    App.state.otpInterval = setInterval(() => {
+                        App.state.otpTimer--;
+                        const timerEl = document.getElementById('timer');
+                        if (timerEl) timerEl.textContent = App.state.otpTimer;
+                        
+                        if (App.state.otpTimer <= 0) {
+                            clearInterval(App.state.otpInterval);
+                            const countdownEl = document.getElementById('countdown');
+                            const resendBtn = document.getElementById('resendOtpBtn');
+                            if(countdownEl) countdownEl.classList.add('hidden');
+                            if(resendBtn) resendBtn.classList.remove('hidden');
+                        }
+                    }, 1000);
+                },
+                handleOtpInput(element, index) {
+                    const inputs = [...element.parentElement.children];
+                    if (element.value && index < 5) {
+                        inputs[index + 1].focus();
+                    } else if (!element.value && index > 0) {
+                        inputs[index - 1].focus();
+                    }
+                    const otp = inputs.map(i => i.value).join('');
+                    document.getElementById('verifyOtpBtn').disabled = otp.length !== 6;
+                },
+                verifyOTP() {
+                    const phone = App.state.phoneNumber;
+                    App.state.data.citizen.name = App.state.fullName; // Set citizen name from input
+                    if (phone === '9876543210') App.logic.navigate('citizenView');
+                    else if (phone === '9876543211') App.logic.navigate('warriorView');
+                    else if (phone === '9876543212') App.logic.navigate('adminView');
+                    else App.logic.navigate('citizenView');
+                },
+
+                showModal(modalHtml) {
+                    let container = document.getElementById('app-container');
+                     if (App.state.currentView === 'adminView') {
+                       container = document.querySelector('.flex-1.flex.flex-col') || container;
+                    }
+                    container.insertAdjacentHTML('beforeend', modalHtml);
+
+                    if (modalHtml.includes('safetyChecklistModal')) {
+                        document.querySelectorAll('#safetyChecklistModal input[type="checkbox"]').forEach(checkbox => {
+                            checkbox.addEventListener('change', App.logic.validateSafetyChecklist);
+                        });
+                    }
+                },
+                closeModal(modalId) {
+                    const modal = document.getElementById(modalId);
+                    if (modal) modal.remove();
+                },
+
+                initializeDynamicContent(view) {
+                    if (view === 'citizenLens') App.logic.startCamera();
+                    else if (view === 'citizenMap') App.logic.initializeCitizenMap();
+                    else if (view === 'adminMap') App.logic.initializeAdminMap();
+                },
+                stopDynamicContent() {
+                    App.logic.stopCamera();
+                    App.logic.stopMap();
+                },
+                startCamera() {
+                    const video = document.getElementById('camera-feed');
+                    const fallback = document.getElementById('camera-fallback');
+                    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+                            .then(stream => {
+                                App.state.cameraStream = stream;
+                                if(video) {
+                                    video.srcObject = stream;
+                                    video.play();
+                                }
+                            })
+                            .catch(err => {
+                                console.error("Error accessing camera: ", err);
+                                if(fallback) fallback.classList.remove('hidden');
+                            });
+                    } else {
+                        if(fallback) fallback.classList.remove('hidden');
+                    }
+                },
+                stopCamera() {
+                    if (App.state.cameraStream) {
+                        App.state.cameraStream.getTracks().forEach(track => track.stop());
+                        App.state.cameraStream = null;
+                    }
+                },
+                initializeCitizenMap() {
+                    App.logic.stopMap();
+                    const mapEl = document.getElementById('map');
+                    if(!mapEl) return;
+
+                    const map = L.map('map').setView([22.7196, 75.8577], 13); // Centered on Indore
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                    }).addTo(map);
+                    App.state.mapInstance = map;
+
+                    const userIcon = L.divIcon({className: 'relative flex items-center justify-center', html: `<div class="w-4 h-4 bg-blue-500 rounded-full border-2 border-white shadow-md"></div><div class="w-8 h-8 bg-blue-500/30 rounded-full absolute pulse"></div>`});
+                    L.marker([22.7196, 75.8577], {icon: userIcon}).addTo(map).bindPopup("Your Location");
+
+                    const facilities = [
+                        { name: 'Indore Recycling Center', pos: [22.73, 75.87], icon: 'recycle', color: 'green', type: 'Recycling', hours: '9am-5pm' },
+                        { name: 'Palasia E-Waste Drop-off', pos: [22.725, 75.865], icon: 'microchip', color: 'blue', type: 'E-Waste', hours: '10am-6pm' },
+                        { name: 'Nalanda Waste-to-Energy Plant', pos: [22.70, 75.84], icon: 'burn', color: 'red', type: 'W-to-E', hours: '24/7' },
+                        { name: 'Dewas Naka Biomethanization', pos: [22.75, 75.90], icon: 'leaf', color: 'amber', type: 'Biomethanization', hours: '8am-4pm' },
+                        { name: 'Rajwada Scrap Shop', pos: [22.72, 75.86], icon: 'store', color: 'purple', type: 'Scrap', hours: '10am-7pm' },
+                        { name: 'Vijay Nagar Composting Site', pos: [22.74, 75.88], icon: 'seedling', color: 'orange', type: 'Composting', hours: 'Open Access' },
+                    ];
+                    facilities.forEach(f => {
+                         const facilityIcon = L.divIcon({className: `map-marker`, html: `<i class="fas fa-${f.icon} text-3xl text-${f.color}-600"></i>`});
+                         L.marker(f.pos, {icon: facilityIcon}).addTo(map).bindPopup(`
+                            <b>${f.name}</b><br>
+                            Type: ${f.type}<br>
+                            Hours: ${f.hours}<br>
+                            <button class="mt-2 bg-blue-500 text-white px-2 py-1 rounded-md text-xs haptic" onclick="window.open('https://www.google.com/maps/dir/?api=1&destination=${f.pos[0]},${f.pos[1]}', '_blank')">Directions</button>
+                        `);
+                    });
+                },
+                 initializeAdminMap() {
+                    App.logic.stopMap();
+                    const mapEl = document.getElementById('admin-map');
+                    if(!mapEl) return;
+
+                    const map = L.map('admin-map').setView([22.7196, 75.8577], 12); // Centered on Indore
+                    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+                    }).addTo(map);
+                    App.state.mapInstance = map;
+                },
+                stopMap() {
+                    if (App.state.mapInstance) {
+                        App.state.mapInstance.remove();
+                        App.state.mapInstance = null;
+                    }
+                },
+                simulateScan() {
+                    const items = [
+                        { name: 'Plastic Bottle', category: 'Dry Waste (Recyclable)', instructions: 'Rinse and place in the blue bin.', icon: 'wine-bottle', color: 'blue', coins: 5 },
+                        { name: 'AA Battery', category: 'Domestic Hazardous', instructions: 'DO NOT throw in regular bins. Take to an e-waste collection point.', icon: 'battery-half', color: 'red', coins: 10 },
+                        { name: 'Apple Core', category: 'Wet Waste (Organic)', instructions: 'Place in the green bin for composting.', icon: 'apple', color: 'green', coins: 2 },
+                    ];
+                    const item = items[Math.floor(Math.random() * items.length)];
+                    App.logic.showModal(App.templates.scanResultModal(item));
+                },
+                
+                closeScanModal(coins) {
+                    App.logic.closeModal('scan-result-modal');
+                    App.state.data.citizen.greenCoins += coins;
+                    App.logic.renderCitizenView();
+                },
+                
+                submitReport(event) {
+                    event.preventDefault();
+                    const address = document.querySelector('#citizenReport input[type="text"]').value;
+                    const description = document.querySelector('#citizenReport textarea').value;
+                    const newReport = {
+                        id: App.state.adminState.incidents.length + 1,
+                        location: address,
+                        status: 'Pending',
+                        type: 'Illegal Dumping',
+                        reportedBy: App.state.data.citizen.name,
+                        img: 'https://placehold.co/100x100/e2e8f0/64748b?text=New+Dump',
+                        assignedTo: null,
+                        history: [`Reported ${new Date().toLocaleDateString()}`]
+                    };
+                    App.state.adminState.incidents.unshift(newReport); // Add to admin incidents
+                    App.logic.showModal(App.templates.reportConfirmModal());
+                },
+
+                submitScrapPickup(event) {
+                    event.preventDefault();
+                    const date = document.getElementById('pickupDate').value;
+                    const time = document.getElementById('pickupTime').value;
+                    const address = document.getElementById('pickupAddress').value;
+                    const items = [...document.querySelectorAll('#citizenScrapPickup input[type="number"][data-item]')].map(input => ({
+                        type: input.dataset.item,
+                        quantity: input.value,
+                        price: input.dataset.price
+                    })).filter(item => item.quantity > 0);
+
+                    const totalEarnings = items.reduce((sum, item) => sum + (item.quantity * item.price), 0);
+                    App.state.data.citizen.greenCoins += totalEarnings;
+
+                    App.logic.showModal(App.templates.pickupConfirmModal(totalEarnings));
+                    // In a real app, this would also add to admin tasks/reports for worker assignment
+                },
+
+                calculateEstimatedEarnings() {
+                    const inputs = document.querySelectorAll('#citizenScrapPickup input[type="number"][data-item]');
+                    let totalEarnings = 0;
+                    inputs.forEach(input => {
+                        const quantity = parseInt(input.value) || 0;
+                        const price = parseInt(input.dataset.price) || 0;
+                        totalEarnings += (quantity * price);
+                    });
+                    const earningsEl = document.getElementById('estimated-earnings');
+                    if(earningsEl) earningsEl.textContent = `${totalEarnings} GC`;
+                },
+                
+                redeemItem(coins, itemName) {
+                     if (App.state.data.citizen.greenCoins >= coins) {
+                        App.state.data.citizen.greenCoins -= coins;
+                        alert(`Success! You have redeemed "${itemName}" for ${coins} GreenCoins.`);
+                        App.logic.renderCitizenView();
+                     } else {
+                        alert("You don't have enough GreenCoins to redeem this item.");
+                     }
+                },
+
+                showSafetyChecklist() { App.logic.showModal(App.templates.safetyChecklistModal()); },
+                validateSafetyChecklist() {
+                    const checkboxes = document.querySelectorAll('#safetyChecklistModal input[type="checkbox"]');
+                    const confirmBtn = document.getElementById('confirmSafetyBtn');
+                    const allChecked = Array.from(checkboxes).every(checkbox => checkbox.checked);
+                    if (confirmBtn) confirmBtn.disabled = !allChecked;
+                },
+                confirmSafetyChecklist() {
+                    App.logic.closeModal('safetyChecklistModal');
+                    alert('Safety checklist confirmed. Have a productive day, Warrior!');
+                },
+                showVerifyModal() { App.logic.showModal(App.templates.verifySegregationModal()); },
+                showMixedWasteReasons() {
+                    const reasonsDiv = document.getElementById('mixedWasteReasons');
+                    if(reasonsDiv) reasonsDiv.classList.remove('hidden');
+                },
+                completeVerification(isProper) {
+                    App.logic.closeModal('verifySegregationModal');
+                    if (isProper) {
+                        alert('Segregation verified. GreenCoins awarded to household!');
+                        App.state.warriorState.kpis.scanned++;
+                        App.state.warriorState.kpis.successRate = Math.min(100, App.state.warriorState.kpis.successRate + 1);
+                    } else {
+                        alert('Mixed waste reported. Penalty/follow-up triggered.');
+                        App.state.warriorState.kpis.scanned++;
+                        App.state.warriorState.kpis.issues++;
+                        App.state.warriorState.kpis.successRate = Math.max(0, App.state.warriorState.kpis.successRate - 2);
+                        App.state.adminState.penalties.unshift({ householdId: '#JBP-7428', reason: 'Mixed Waste', reportedBy: 'Ramesh K.', date: new Date().toLocaleDateString(), status: 'Warning Issued' });
+                    }
+                    App.logic.renderWarriorView();
+                },
+
+                toggleSidebar() {
+                    App.state.adminState.sidebarCollapsed = !App.state.adminState.sidebarCollapsed;
+                    App.logic.renderAdminView();
+                },
+
+                getNavItems() {
+                    return [ 
+                        {id: 'citizenHome', icon: 'home', label: 'Home', onClick: "App.logic.changeCitizenView('citizenHome')"}, 
+                        {id: 'citizenCommunity', icon: 'users', label: 'Community', onClick: "App.logic.changeCitizenView('citizenCommunity')"}, 
+                        {id: 'citizenLens', icon: 'camera', label: 'Scan', onClick: "App.logic.changeCitizenView('citizenLens')"}, 
+                        {id: 'citizenRewards', icon: 'gift', label: 'Rewards', onClick: "App.logic.changeCitizenView('citizenRewards')"},
+                        {id: 'citizenTraining', icon: 'book-reader', label: 'Training', onClick: "App.logic.changeCitizenView('citizenTraining')"},
+                    ];
+                },
+                getQuickActions() {
+                    return [
+                        {label: 'Scan Waste', icon: 'camera', onClick: "App.logic.changeCitizenView('citizenLens')"},
+                        {label: 'Find Facility', icon: 'map-marker-alt', onClick: "App.logic.changeCitizenView('citizenMap')"},
+                        {label: 'Report Dump', icon: 'exclamation-triangle', onClick: "App.logic.changeCitizenView('citizenReport')"},
+                        {label: 'My Reports', icon: 'list-alt', onClick: "App.logic.changeCitizenView('citizenMyReports')"}, // Added My Reports
+                        {label: 'Scrap Pickup', icon: 'box', onClick: "App.logic.changeCitizenView('citizenScrapPickup')"}
+                    ];
+                },
+            },
+            init() {
+                this.logic.render();
+            }
+        };
+
+        // Modals (outside App.templates for dynamic insertion)
+        App.templates.scanResultModal = (item) => `
+            <div id="scan-result-modal" class="absolute inset-0 bg-black/40 flex items-end z-20 fade-in">
+                <div class="bg-white w-full rounded-t-3xl p-4 slide-up">
+                    <div class="w-12 h-1.5 bg-gray-300 rounded-full mx-auto mb-4"></div>
+                    <div class="flex items-center space-x-4 mb-4">
+                        <div class="w-16 h-16 bg-${item.color}-100 rounded-2xl flex items-center justify-center"><i class="fas fa-${item.icon} text-2xl text-${item.color}-600"></i></div>
+                        <div><h3 class="text-xl font-bold">${item.name}</h3><p class="font-semibold text-${item.color}-600">${item.category}</p></div>
+                    </div>
+                    <div class="bg-gray-50 p-3 rounded-lg mb-4"><p class="font-semibold text-sm">Disposal Instructions:</p><p>${item.instructions}</p></div>
+                    <div class="text-center bg-green-100 p-3 rounded-lg mb-4"><p class="font-bold text-green-700">Reward: +${item.coins} GreenCoins!</p></div>
+                    <button onclick="App.logic.closeScanModal(${item.coins})" class="w-full bg-dark text-white py-3 rounded-xl font-bold haptic">Got it!</button>
+                </div>
+            </div>`;
+
+        App.templates.reportConfirmModal = () => `
+            <div id="report-confirm" class="absolute inset-0 bg-black/40 flex items-center justify-center p-8 z-20 fade-in">
+                <div class="bg-white p-6 rounded-2xl text-center slide-up">
+                    <i class="fas fa-check-circle text-5xl text-green-500 mb-4"></i>
+                    <h3 class="text-xl font-bold">Report Submitted!</h3>
+                    <p class="text-gray-600 mb-4">Our team will investigate. Thank you!</p>
+                    <button onclick="App.logic.goBack('citizen')" class="w-full bg-dark text-white py-2 rounded-lg font-bold haptic">Done</button>
+                </div>
+            </div>`;
+        
+        App.templates.pickupConfirmModal = (earnings) => `
+            <div id="pickup-confirm-modal" class="absolute inset-0 bg-black/40 flex items-center justify-center p-8 z-20 fade-in">
+                <div class="bg-white p-6 rounded-2xl text-center slide-up">
+                    <i class="fas fa-check-circle text-5xl text-green-500 mb-4"></i>
+                    <h3 class="text-xl font-bold">Pickup Scheduled!</h3>
+                    <p class="text-gray-600 mb-4">A GreenChain Warrior will arrive as scheduled. You earned ${earnings} GreenCoins!</p>
+                    <button onclick="App.logic.closeModal('pickup-confirm-modal'); App.logic.changeCitizenView('citizenHome');" class="w-full bg-dark text-white py-2 rounded-lg font-bold haptic">Done</button>
+                </div>
+            </div>`;
+
+        App.templates.safetyChecklistModal = () => `
+            <div id="safetyChecklistModal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50 fade-in">
+                <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl slide-up">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4">Daily Safety Checklist</h3>
+                    <p class="text-gray-600 mb-6">Confirm safety gear and route check.</p>
+                    <div class="space-y-4">
+                        <div class="flex items-center space-x-3"><input type="checkbox" id="glovesCheck" class="w-5 h-5 text-green-500 rounded"><label for="glovesCheck" class="font-medium text-gray-700">Gloves & protective gear</label></div>
+                        <div class="flex items-center space-x-3"><input type="checkbox" id="vehicleCheck" class="w-5 h-5 text-green-500 rounded"><label for="vehicleCheck" class="font-medium text-gray-700">Vehicle inspected</label></div>
+                        <div class="flex items-center space-x-3"><input type="checkbox" id="routeCheck" class="w-5 h-5 text-green-500 rounded"><label for="routeCheck" class="font-medium text-gray-700">Route & schedule reviewed</label></div>
+                    </div>
+                    <button id="confirmSafetyBtn" onclick="App.logic.confirmSafetyChecklist()" disabled class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold mt-6 shadow-md disabled:opacity-50 disabled:cursor-not-allowed haptic">
+                        Confirm & Start Work
+                    </button>
+                </div>
+            </div>`;
+        
+        App.templates.verifySegregationModal = () => `
+            <div id="verifySegregationModal" class="fixed inset-0 bg-black/60 flex items-center justify-center p-6 z-50 fade-in">
+                <div class="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl slide-up">
+                    <h3 class="text-xl font-bold text-gray-800 mb-4">Verify Segregation</h3>
+                    <p class="text-gray-600 mb-2">Household: <span class="font-medium">#JBP-7428</span></p>
+                    <p class="text-gray-600 mb-6">Resident: Priya S.</p>
+                    
+                    <div class="bg-gray-50 p-4 rounded-lg mb-6 border border-gray-200">
+                        <h4 class="font-medium mb-2 text-gray-700">Segregation History</h4>
+                        <div class="flex space-x-1 h-6">
+                            <div class="flex-1 bg-green-500 rounded" title="Good"></div>
+                            <div class="flex-1 bg-green-500 rounded" title="Good"></div>
+                            <div class="flex-1 bg-amber-400 rounded" title="Average"></div>
+                            <div class="flex-1 bg-green-500 rounded" title="Good"></div>
+                            <div class="flex-1 bg-red-500 rounded" title="Poor"></div>
+                        </div>
+                        <p class="text-xs text-gray-500 mt-2">Last 5 collections: 4 satisfactory, 1 needs improvement</p>
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <p class="font-medium text-gray-800 mb-2">Is the waste properly segregated?</p>
+                        <div class="flex space-x-3">
+                            <button id="yesSegregationBtn" onclick="App.logic.completeVerification(true)" class="flex-1 btn-primary text-white py-3 px-4 rounded-xl font-bold shadow-md haptic">Yes, Proper</button>
+                            <button id="noSegregationBtn" onclick="App.logic.showMixedWasteReasons()" class="flex-1 bg-red-500 text-white py-3 px-4 rounded-xl font-bold shadow-md haptic">No, Mixed</button>
+                        </div>
+                        <div id="mixedWasteReasons" class="hidden mt-4">
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Reason for Mixed Waste</label>
+                            <select class="w-full p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary">
+                                <option>Wet/Dry Waste Mixed</option><option>Hazardous Waste Found</option><option>E-Waste in General Waste</option><option>Other</option>
+                            </select>
+                            <textarea class="w-full mt-2 p-2 border border-gray-300 rounded-lg focus:ring-primary focus:border-primary" placeholder="Additional notes (optional)" rows="2"></textarea>
+                            <button onclick="App.logic.completeVerification(false)" class="w-full btn-primary text-white py-3 px-4 rounded-xl font-bold mt-3 haptic">Submit Report</button>
+                        </div>
+                    </div>
+                    <button onclick="App.logic.closeModal('verifySegregationModal')" class="w-full bg-gray-200 text-gray-700 py-2 px-4 rounded-xl font-medium mt-6 haptic">Cancel</button>
+                </div>
+            </div>`;
+
+        document.addEventListener('DOMContentLoaded', () => App.init());
+    </script>
+</body>
+</html>
+
